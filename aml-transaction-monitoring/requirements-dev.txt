@@ -1,0 +1,4 @@
+# Solo per far girare i test sul tuo PC (su Databricks PySpark c'è già).
+# PySpark richiede Java 17 o superiore installato.
+pyspark>=4.0
+pytest
