@@ -44,8 +44,8 @@ from pyspark.sql import functions as F
 source_path = "/Volumes/workspace/aml/raw/HI-Small_Trans.csv"
 target_table = "workspace.aml.bronze_transactions"
 
-# Read the raw CSV as-is (header row, inferred types)
-df = spark.read.options(header=True, inferSchema=True).format("csv").load(source_path)
+# Read the raw CSV as-is: every column stays a string, types are cast in silver
+df = spark.read.options(header=True, inferSchema=False).format("csv").load(source_path)
 
 # Standardize column names and add technical columns
 df = rename_columns(df)

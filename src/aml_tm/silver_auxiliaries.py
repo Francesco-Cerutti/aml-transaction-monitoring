@@ -31,13 +31,17 @@ ORDERED_COLUMNS = [
     "source_file",
 ]
 
-# Cast types: parse timestamp_raw (string, format yyyy/MM/dd HH:mm) into a real timestamp.
+# Cast types: bronze is all strings, so every type is decided here.
+# try_* functions return null on a bad value instead of stopping: the quality checks then count those nulls.
+# Bank codes stay strings, otherwise '010' would become 10.
 def cast_types(df: DataFrame) -> DataFrame:
-    """Add a 'timestamp' column parsed from timestamp_raw (null if the format doesn't match)."""
-    return df.withColumn(
-        "timestamp",
-        F.expr(f"try_to_timestamp(timestamp_raw, '{TIMESTAMP_FORMAT}')"),
-    )
+    """Parse timestamp_raw into 'timestamp', cast amounts to double and is_laundering to int (null if invalid)."""
+    return df.withColumns({
+        "timestamp": F.expr(f"try_to_timestamp(timestamp_raw, '{TIMESTAMP_FORMAT}')"),
+        "amount_paid": F.expr("try_cast(amount_paid AS double)"),
+        "amount_received": F.expr("try_cast(amount_received AS double)"),
+        "is_laundering": F.expr("try_cast(is_laundering AS int)"),
+    })
 
 # Build unique account IDs: the account number alone isn't unique across banks, so combine bank and account.
 def _account_id(bank_col: str, account_col: str):
@@ -74,6 +78,7 @@ def to_silver_flagged(df: DataFrame) -> DataFrame:
 
 def to_silver(df: DataFrame) -> DataFrame:
     """Apply all silver transformations, then keep one row per row_hash.
+
     'duplicate' keeps the number of copies found before removal.
     """
     df = to_silver_flagged(df)

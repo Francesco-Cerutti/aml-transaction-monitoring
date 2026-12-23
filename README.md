@@ -25,8 +25,7 @@ I dati non sono nel repo: si scaricano dai link sopra.
 Tabelle Delta su Databricks a tre livelli (medallion architecture):
 
 - `bronze_transactions`: il CSV così com'è, tutto stringa
-- `silver_transactions`: tipi corretti, id conto = banca + conto, id transazione, duplicati esatti rimossi
-- `dq_report`: esito dei controlli di qualità a ogni esecuzione
+- `silver_transactions`: tipi corretti, id conto = banca + conto, `row_hash` per transazione, duplicati esatti rimossi (`duplicate` conserva il numero di copie trovate)
 - gold (settimane 2-3): feature per conto, alert, motivi SHAP
 
 ## Controlli di qualità
@@ -34,12 +33,12 @@ Tabelle Delta su Databricks a tre livelli (medallion architecture):
 | Controllo | Gravità | Cosa verifica |
 | --- | --- | --- |
 | `not_null:*` | error | Campi chiave presenti |
-| `timestamp_parsabile` | error | Data e ora convertibili |
-| `etichetta_0_1` | error | Etichetta solo 0 o 1 |
-| `importi_positivi` | warning | Importi maggiori di zero |
-| `righe_duplicate` | warning | Transazioni identiche ripetute |
-| `formati_pagamento_attesi` | warning | Nessun formato di pagamento sconosciuto |
-| `stessa_valuta_stesso_importo` | warning | Stessa valuta, stesso importo pagato e ricevuto |
+| `timestamp_parsed` | error | Data e ora convertibili |
+| `label_0_1` | error | Etichetta solo 0 o 1 |
+| `positive_amounts` | warning | Importi maggiori di zero |
+| `duplicate_rows` | warning | Transazioni identiche ripetute |
+| `expected_payment_formats` | warning | Nessun formato di pagamento sconosciuto |
+| `same_currency_same_amount` | warning | Stessa valuta, stesso importo pagato e ricevuto |
 
 Un controllo `error` fallito ferma la pipeline prima di scrivere il silver.
 
@@ -47,7 +46,7 @@ Un controllo `error` fallito ferma la pipeline prima di scrivere il silver.
 
 1. Account gratuito su [Databricks Free Edition](https://www.databricks.com/learn/free-edition)
 2. In Databricks: **Workspace → Create → Git folder**, incolla l'URL di questo repo
-3. Esegui `notebooks/00_setup`, carica `HI-Small_Trans.csv` nel volume `raw`, poi `01_bronze`, `02_silver`, `03_esplorazione`
+3. Esegui `notebooks/00_setup`, carica `HI-Small_Trans.csv` nel volume `raw`, poi `01_bronze`, `02_silver`, `03_explore_data`
 
 ### Test in locale
 

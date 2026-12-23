@@ -1,5 +1,3 @@
-# Run data quality checks: nulls in key columns, unparsed timestamps, zero or negative amounts,
-
 """Data quality checks on the silver table. Each check returns one report row.
 
 severity:
@@ -66,7 +64,7 @@ def check_label_values(df: DataFrame) -> CheckResult:
 
 
 def check_duplicates(df: DataFrame) -> CheckResult:
-    """Uses the 'duplicate' column from flag_duplicates: counts extra copies only."""
+    """Count extra copies only: total rows minus distinct row_hash."""
     total = df.count()
     distinct = df.select("row_hash").distinct().count()
     n = total - distinct
