@@ -5,3 +5,7 @@
 # MAGIC
 # MAGIC 1. Convert transactions to USD
 # MAGIC 2.
+
+# COMMAND ----------
+
+

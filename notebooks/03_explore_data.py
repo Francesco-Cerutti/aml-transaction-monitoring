@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # Exploratory analysis
 # MAGIC
@@ -110,64 +114,48 @@ import pandas as pd
 
 # COMMAND ----------
 
-import matplotlib.pyplot as plt
-from pyspark.sql import functions as F
-
-# The laundering table
-laundering = (spark.table("workspace.aml.silver_transactions")
-                   .filter(F.col("is_laundering") == 1)
-                   .orderBy("timestamp")
-                   .toPandas())
-
-# Laundering amounts over time
-laund_amount = laundering["amount_paid"]
-laund_time = laundering["timestamp"]
-
-# Plot
-plt.figure(figsize=(12, 2.5))
-plt.scatter(laund_time, laund_amount, s=5, color="tab:red", alpha=0.5)
-plt.yscale("log")
-plt.title("Laundering transactions: amount over time")
-plt.xlabel("Date and time")
-plt.ylabel("Amount paid (log)")
-plt.grid(alpha=0.3)
-plt.show()
-
-# COMMAND ----------
-
 # MAGIC %md
 # MAGIC **Finding:** _to write_
 
 # COMMAND ----------
 
-
-
 import matplotlib.pyplot as plt
 from pyspark.sql import functions as F
 
-# Random sample of licit transactions (~1% ≈ 50k rows)
-licit = (spark.table("workspace.aml.silver_transactions")
-              .filter(F.col("is_laundering") == 0)
-              .sample(fraction=0.01, seed=42)
-              .orderBy("timestamp")
-              .toPandas())
+tx = (spark.table("workspace.aml.silver_transactions")
+           .select("timestamp", "amount_paid", "is_laundering"))
 
-print(licit.shape)
+# All laundering transactions; ~1% random sample of licit ones (~50k rows)
+laundering = tx.filter(F.col("is_laundering") == 1).toPandas()
+licit = (tx.filter(F.col("is_laundering") == 0)
+           .sample(fraction=0.01, seed=42)
+           .toPandas())
 
-# Plot
-plt.figure(figsize=(12, 5))
-plt.scatter(licit["timestamp"], licit["amount_paid"], s=3, color="tab:blue", alpha=0.3)
-plt.yscale("log")
-plt.title("Licit transactions (1% sample): amount over time")
-plt.xlabel("Date and time")
-plt.ylabel("Amount paid (log)")
-plt.grid(alpha=0.3)
+fig, axes = plt.subplots(2, 1, figsize=(12, 7), sharex=True, sharey=True)
+
+axes[0].scatter(licit["timestamp"], licit["amount_paid"],
+                s=3, color="tab:blue", alpha=0.3)
+axes[0].set_title(f"Licit transactions (1% sample, n = {len(licit):,})")
+
+axes[1].scatter(laundering["timestamp"], laundering["amount_paid"],
+                s=5, color="tab:red", alpha=0.5)
+axes[1].set_title(f"Laundering transactions (all, n = {len(laundering):,})")
+
+for ax in axes:
+    ax.set_yscale("log")
+    ax.set_ylabel("Amount paid (log)")
+    ax.grid(alpha=0.3)
+
+axes[1].set_xlabel("Date and time")
+fig.suptitle("Amount over time: licit vs laundering")
+fig.tight_layout()
 plt.show()
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC **Finding:** _to write_
+# MAGIC > it seems that after the 11-09-2022 there are very few transactions... it will probably be necessary to cut the data and use only those prior to the 11-09-2022
+# MAGIC
 
 # COMMAND ----------
 
@@ -177,23 +165,30 @@ from pyspark.sql import functions as F
 
 # Spark counts per hour, pandas gets only the small result
 df = spark.table("workspace.aml.silver_transactions")
-pdf = (df.groupBy(F.date_trunc("hour", "timestamp").alias("hour"))
-         .agg(F.count("*").alias("n_tx"),
-              F.sum("is_laundering").alias("n_laundering"))
-         .orderBy("hour")
+
+hour = F.date_trunc("hour", "timestamp").alias("hour")# create the hours column where timestaps are rounded by hour
+col_n_transaction_per_hour = F.count("*").alias("n_transaction")
+col_n_laundering_per_hour = F.sum("is_laundering").alias("n_laundering")
+#...
+
+pdf = (df.groupBy(hour)
+         .agg(col_n_transaction_per_hour,
+              col_n_laundering_per_hour
+             )
+         .orderBy("hour") # sort the data by coolumn hour
          .toPandas())
 
 fig, ax = plt.subplots(figsize=(12, 5))
 
 # Blue: all transactions (left axis)
-ax.plot(pdf["hour"], pdf["n_tx"], color="tab:blue", label="All transactions")
-ax.set_ylabel("All transactions", color="tab:blue")
-ax.set_ylim(0, pdf["n_tx"].quantile(0.99) * 1.2)
+ax.plot(pdf["hour"], pdf["n_transaction"], color="tab:blue", label="All transactions")
+ax.set_ylabel("Number of the all transactions", color="tab:blue")
+ax.set_ylim(0, pdf["n_transaction"].quantile(0.99) * 1.2)
 
 # Red: laundering (right axis)
 ax2 = ax.twinx()
 ax2.plot(pdf["hour"], pdf["n_laundering"], color="tab:red", label="Laundering")
-ax2.set_ylabel("Laundering", color="tab:red")
+ax2.set_ylabel("Number of Laundering transactions", color="tab:red")
 ax2.set_ylim(bottom=0)
 
 ax.set_title("Transactions per hour: all vs laundering (left axis cut, highest peaks not shown)")
@@ -205,11 +200,6 @@ ax.legend(lines, [l.get_label() for l in lines], loc="upper right")
 ax.grid(alpha=0.3)
 fig.tight_layout()
 plt.show()
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC **Finding:** _to write_
 
 # COMMAND ----------
 
