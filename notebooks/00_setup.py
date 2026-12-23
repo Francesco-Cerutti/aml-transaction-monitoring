@@ -1,4 +1,8 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
 # MAGIC %md
 # MAGIC # 00 · Setup
 # MAGIC Crea lo schema `aml` e il volume `raw` dove caricare il CSV di IBM.

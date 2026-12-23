@@ -1,36 +1,66 @@
 # Databricks notebook source
+# /// script
+# [tool.databricks.environment]
+# environment_version = "6"
+# ///
+#dbutils.library.restartPython()
+
+# COMMAND ----------
+
 # MAGIC %md
 # MAGIC # 01 · Bronze
-# MAGIC Il CSV entra così com'è in una tabella Delta: tutto come stringa, più due colonne di tracciamento.
-# MAGIC Nessuna pulizia qui: se domani scopri un errore nella pulizia, puoi rifare il silver partendo dal bronze.
+# MAGIC - Read the raw file (the IBM HI-Small CSV) as is, without cleaning or filtering it.
+# MAGIC - Save it to a table (Delta on Databricks, Parquet or CSV locally).
+# MAGIC - Add some technical columns, such as the upload date and the name of the source file.
+# MAGIC - Check that the rows loaded are as many as those in the file and that the columns are as expected.
+# MAGIC - Leave everything else to silver: types, dates, duplicates and nulls settle there
 
 # COMMAND ----------
 
-import os, sys
+# MAGIC %md
+# MAGIC # Libraries
+
+# COMMAND ----------
+
+import os
+import sys
+
 sys.path.append(os.path.abspath("../src"))
-from aml_tm.schema import rename_raw
+
+from aml_tm.bronze_auxiliaries import rename_columns, add_aux_columns 
+import pyspark
+from delta import *
 from pyspark.sql import functions as F
 
-dbutils.widgets.text("catalog", "workspace")
-dbutils.widgets.text("schema", "aml")
-dbutils.widgets.text("file_name", "HI-Small_Trans.csv")
-CATALOG, SCHEMA = dbutils.widgets.get("catalog"), dbutils.widgets.get("schema")
-PATH = f"/Volumes/{CATALOG}/{SCHEMA}/raw/{dbutils.widgets.get('file_name')}"
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC # Read and Import
+# MAGIC - Read the raw file (the IBM HI-Small CSV) as is, without cleaning or filtering it.
+# MAGIC - Save it to a table (Delta on Databricks, Parquet or CSV locally).
 
 # COMMAND ----------
 
-raw = (
-    spark.read.option("header", True).option("inferSchema", False).csv(PATH)
-)
-bronze = (
-    rename_raw(raw)
-    .withColumn("_source_file", F.col("_metadata.file_path"))
-    .withColumn("_ingested_at", F.current_timestamp())
-)
-bronze.write.mode("overwrite").option("overwriteSchema", True).saveAsTable(f"{CATALOG}.{SCHEMA}.bronze_transactions")
+source_path = "/Volumes/workspace/aml/raw/HI-Small_Trans.csv"
+target_table = "workspace.aml.bronze_transactions"
 
-# COMMAND ----------
+# Read the raw CSV as-is (header row, inferred types)
+df = spark.read.options(header=True, inferSchema=True).format("csv").load(source_path)
 
-n = spark.table(f"{CATALOG}.{SCHEMA}.bronze_transactions").count()
-print(f"Righe in bronze: {n:,}")  # attese circa 5 milioni per HI-Small
-display(spark.table(f"{CATALOG}.{SCHEMA}.bronze_transactions").limit(10))
+# Standardize column names and add technical columns
+df = rename_columns(df)
+df = add_aux_columns(df, source_path)
+
+# Write to Delta, replacing data and schema
+(df.write.format("delta")
+   .mode("overwrite")
+   .option("overwriteSchema", "true")
+   .saveAsTable(target_table))
+
+# Sanity checks: row count and column count must match
+bronze = spark.table(target_table)
+assert bronze.count() == df.count(), "Row count mismatch!"
+assert len(bronze.columns) == 15, f"Unexpected columns: {bronze.columns}"
+
+display(bronze.limit(10))
+
