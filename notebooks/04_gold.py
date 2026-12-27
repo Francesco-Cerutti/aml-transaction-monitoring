@@ -52,7 +52,7 @@ transactions.write.mode("overwrite").saveAsTable("workspace.aml.gold_transaction
 
 # COMMAND ----------
 
-
+# ---------- 1. build ----------
 accounts = HI_SMALL_accounts_to_gold(spark.table("workspace.aml.silver_accounts"))
 
 # The key must be unique, otherwise the join would duplicate transactions
@@ -60,7 +60,14 @@ assert accounts.count() == accounts.select("bank_account").distinct().count(), "
 
 accounts_transactions = HI_SMALL_accounts_transactions_to_gold(transactions, accounts)
 
+# ---------- 2. checks before writing ----------
+assert accounts_transactions.count() == transactions.count(), "Row count changed!"
 
+no_owner = accounts_transactions.where(
+    F.col("from_entity_id").isNull() | F.col("to_entity_id").isNull()).count()
+assert no_owner == 0, f"{no_owner} transactions without owner!"
+
+# ---------- 3. write ----------
 target_table = "workspace.aml.gold_accounts_transactions"
 
 (accounts_transactions.write.format("delta")
@@ -68,14 +75,8 @@ target_table = "workspace.aml.gold_accounts_transactions"
    .option("overwriteSchema", "true")
    .saveAsTable(target_table))
 
+# ---------- 4. read back and summary ----------
 gold = spark.table(target_table)
-
-assert accounts_transactions.count() == transactions.count(), "Row count changed!"
-
-no_owner = accounts_transactions.where(
-    F.col("from_entity_id").isNull() | F.col("to_entity_id").isNull()).count()
-assert no_owner == 0, f"{no_owner} transactions without owner!"
-
 
 display(gold.groupBy("transfer_type").agg(
     F.count("*").alias("n_transactions"),
