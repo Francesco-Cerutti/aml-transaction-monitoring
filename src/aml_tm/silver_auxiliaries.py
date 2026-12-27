@@ -44,9 +44,9 @@ def cast_types(df: DataFrame) -> DataFrame:
     })
 
 # Build unique account IDs: the account number alone isn't unique across banks, so combine bank and account.
-def _account_id(bank_col: str, account_col: str):
-    """Global account ID = bank + '_' + account (null if either part is missing)."""
-    return F.concat(F.col(bank_col).cast("string"), F.lit("_"), F.col(account_col))
+#def _account_id(bank_col: str, account_col: str):
+#   """Global account ID = bank + '_' + account (null if either part is missing)."""
+#    return F.concat(F.col(bank_col).cast("string"), F.lit("_"), F.col(account_col))
 
 def unique_account_ids(df: DataFrame) -> DataFrame:
     """Add unique account IDs for sender and receiver, using the same rule."""
@@ -76,7 +76,7 @@ def to_silver_flagged(df: DataFrame) -> DataFrame:
     df = reordering(df)
     return df
 
-def to_silver(df: DataFrame) -> DataFrame:
+def HI_SMALL_transactions_to_silver(df: DataFrame) -> DataFrame:
     """Apply all silver transformations, then keep one row per row_hash.
 
     'duplicate' keeps the number of copies found before removal.
@@ -85,3 +85,26 @@ def to_silver(df: DataFrame) -> DataFrame:
     return df.dropDuplicates(["row_hash"])
 
 
+#---------ACCOUNTS-----------------------------------------------
+ORDERED_ACCOUNT_COLUMNS = [
+    # identifiers
+    "row_id", "bank_account",
+    # account and bank
+    "bank_id", "account", "bank_name",
+    # owner
+    "entity_id", "entity_name",
+    # quality / lineage
+    "row_hash", "duplicate", "ingested_at", "source_file",
+]
+
+def _account_id(bank_col: str, account_col: str):
+    """Global account ID = bank (no leading zeros) + '_' + account (null if either part is missing)."""
+    bank = F.regexp_replace(F.col(bank_col), "^0+(?=.)", "")
+    return F.concat(bank, F.lit("_"), F.col(account_col))
+    
+def HI_SMALL_accounts_to_silver(df):
+    """Build the silver accounts: unique ID, column order, one row per row_hash."""
+    df = df.withColumn("bank_account", _account_id("bank_id", "account"))
+    df = flag_duplicates(df)
+    df = reordering(df, ORDERED_ACCOUNT_COLUMNS)
+    return df

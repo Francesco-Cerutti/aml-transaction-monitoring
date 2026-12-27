@@ -38,13 +38,13 @@ if src_path not in sys.path:
 importlib.invalidate_caches()
 
 from pyspark.sql import functions as F
-from aml_tm.silver_auxiliaries import to_silver, to_silver_flagged, cast_types, unique_account_ids, flag_duplicates, reordering
-from aml_tm.quality import silver_check, failed_errors
+from aml_tm.silver_auxiliaries import HI_SMALL_transactions_to_silver, to_silver_flagged, cast_types, unique_account_ids, flag_duplicates, reordering
+from aml_tm.silver_quality import silver_check, failed_errors
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # To silver
+# MAGIC # HI_SMALL_transactions_to_silver
 # MAGIC Apply all silver transformations to the bronze table:
 # MAGIC - **cast_types**: parse `timestamp_raw` into a real `timestamp`, amounts to double, `is_laundering` to int (null if a value is invalid)
 # MAGIC - **unique_account_ids**: build global account IDs for sender and receiver (`bank_account`)
@@ -126,7 +126,7 @@ df = to_silver_flagged(df)
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC # Quality checks
+# MAGIC ## Quality checks
 # MAGIC Count the rows that break each rule. Every check should return 0. A failed "error" check stops the notebook before the table is written, a "warning" only needs a review:
 # MAGIC - **Nulls in key columns**: `timestamp`, `from_bank_account`, `to_bank_account`, amounts, `is_laundering`
 # MAGIC - **Unparsed timestamps**: `timestamp` is null while `timestamp_raw` is not
@@ -158,7 +158,7 @@ display(dups)
 # COMMAND ----------
 
 df = spark.table("workspace.aml.bronze_transactions")
-df = to_silver(df)
+df = HI_SMALL_transactions_to_silver(df)
 results = silver_check(df)
 display(results)
 
@@ -184,3 +184,69 @@ silver = spark.table(target_table)
 assert silver.count() == df.count(), "Row count mismatch!"
 
 display(silver.columns)
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC # HI_SMALL_accounts_to_silver
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC - cast : nnessuna coolonna deve cambiare type
+# MAGIC - creo un id unico ??
+# MAGIC - flaggo i duplicati
+# MAGIC - riordino
+# MAGIC
+# MAGIC
+# MAGIC
+
+# COMMAND ----------
+
+df = spark.table("workspace.aml.bronze_accounts")
+
+# COMMAND ----------
+
+display(df.limit(3))
+
+# COMMAND ----------
+
+ORDERED_ACCOUNT_COLUMNS = [
+    # identifiers
+    "row_id", "bank_account",
+    # account and bank
+    "bank_id", "account", "bank_name",
+    # owner
+    "entity_id", "entity_name",
+    # quality / lineage
+    "row_hash", "duplicate", "ingested_at", "source_file",
+]
+
+# COMMAND ----------
+
+def _account_id(bank_col: str, account_col: str):
+    """Global account ID = bank (no leading zeros) + '_' + account (null if either part is missing)."""
+    bank = F.regexp_replace(F.col(bank_col), "^0+(?=.)", "")
+    return F.concat(bank, F.lit("_"), F.col(account_col))
+    
+
+# COMMAND ----------
+
+
+def HI_SMALL_accounts_to_silver(df):
+    """Build the silver accounts: unique ID, column order, one row per row_hash."""
+    df = df.withColumn("bank_account", _account_id("bank_id", "account"))
+    df = flag_duplicates(df)
+    df = reordering(df, ORDERED_ACCOUNT_COLUMNS)
+    return df
+
+df = HI_SMALL_accounts_to_silver(df)
+
+# COMMAND ----------
+
+df.where(F.col("duplicate") > 1).count() # no duplicates
+
+# COMMAND ----------
+
+display(df)
+
